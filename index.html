@@ -38,6 +38,28 @@
             margin: 0 0 10px 0;
             font-size: 18px;
         }
+
+        .emoji {
+            position: absolute;
+            font-size: 80px;
+            pointer-events: none;
+            animation: emojiFloat 2s ease-out forwards;
+        }
+
+        @keyframes emojiFloat {
+            0% {
+                transform: scale(0) rotate(0deg);
+                opacity: 1;
+            }
+            50% {
+                transform: scale(1.2) rotate(180deg);
+                opacity: 1;
+            }
+            100% {
+                transform: scale(1) rotate(360deg);
+                opacity: 0;
+            }
+        }
     </style>
 </head>
 <body>
@@ -46,6 +68,7 @@
         <p>🎯 拖拽球体移动位置</p>
         <p>🎨 每个球都有随机大小和颜色</p>
         <p>✨ 球体会相互碰撞并反弹</p>
+        <p>💥 用力甩动球体会爆炸并显示表情！</p>
     </div>
     <canvas id="canvas"></canvas>
 
@@ -165,6 +188,29 @@
             return colors[Math.floor(Math.random() * colors.length)];
         }
 
+        // 随机表情数组
+        const emojis = ['😀', '😂', '🤣', '😍', '🥰', '😎', '🤩', '😱', '🤯', '😵', '🥳', '🤪', '😜', '🤗', '🥺', '😭', '😤', '🤬', '😈', '👻', '💀', '👽', '🤖', '💩', '🔥', '⭐', '💥', '✨', '🌟', '💫'];
+
+        // 生成随机表情
+        function randomEmoji() {
+            return emojis[Math.floor(Math.random() * emojis.length)];
+        }
+
+        // 创建爆炸表情效果
+        function createExplosionEmoji(x, y) {
+            const emoji = document.createElement('div');
+            emoji.className = 'emoji';
+            emoji.textContent = randomEmoji();
+            emoji.style.left = (x - 40) + 'px';
+            emoji.style.top = (y - 40) + 'px';
+            document.body.appendChild(emoji);
+
+            // 2秒后移除表情元素
+            setTimeout(() => {
+                document.body.removeChild(emoji);
+            }, 2000);
+        }
+
         // 创建4个随机大小的球
         const balls = [];
         for (let i = 0; i < 4; i++) {
@@ -264,10 +310,35 @@
             if (draggedBall) {
                 e.preventDefault();
                 // 根据拖拽速度设置球的初始速度
-                draggedBall.vx = (mouseX - lastMouseX) * 0.5;
-                draggedBall.vy = (mouseY - lastMouseY) * 0.5;
-                draggedBall.isDragging = false;
-                draggedBall = null;
+                const vx = (mouseX - lastMouseX) * 0.5;
+                const vy = (mouseY - lastMouseY) * 0.5;
+
+                // 计算速度大小
+                const speed = Math.sqrt(vx * vx + vy * vy);
+
+                // 速度阈值，超过此值球会爆炸
+                const explosionThreshold = 15;
+
+                if (speed > explosionThreshold) {
+                    // 爆炸效果
+                    const explosionX = draggedBall.x + canvas.getBoundingClientRect().left;
+                    const explosionY = draggedBall.y + canvas.getBoundingClientRect().top;
+                    createExplosionEmoji(explosionX, explosionY);
+
+                    // 移除爆炸的球
+                    const ballIndex = balls.indexOf(draggedBall);
+                    if (ballIndex > -1) {
+                        balls.splice(ballIndex, 1);
+                    }
+
+                    draggedBall = null;
+                } else {
+                    // 正常设置速度
+                    draggedBall.vx = vx;
+                    draggedBall.vy = vy;
+                    draggedBall.isDragging = false;
+                    draggedBall = null;
+                }
             }
         }
 
