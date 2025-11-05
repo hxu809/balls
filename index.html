@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>可交互的随机球</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: Arial, sans-serif;
+        }
+
+        canvas {
+            display: block;
+            cursor: grab;
+        }
+
+        canvas:active {
+            cursor: grabbing;
+        }
+
+        .info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .info h2 {
+            margin: 0 0 10px 0;
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+    <div class="info">
+        <h2>可交互的随机球</h2>
+        <p>🎯 拖拽球体移动位置</p>
+        <p>🎨 每个球都有随机大小和颜色</p>
+        <p>✨ 球体会相互碰撞并反弹</p>
+    </div>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        // 设置画布大小
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // 球类
+        class Ball {
+            constructor(x, y, radius, color) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.color = color;
+                this.vx = (Math.random() - 0.5) * 4;
+                this.vy = (Math.random() - 0.5) * 4;
+                this.isDragging = false;
+                this.gravity = 0.2;
+                this.friction = 0.99;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+
+                // 创建渐变效果
+                const gradient = ctx.createRadialGradient(
+                    this.x - this.radius * 0.3,
+                    this.y - this.radius * 0.3,
+                    this.radius * 0.1,
+                    this.x,
+                    this.y,
+                    this.radius
+                );
+                gradient.addColorStop(0, this.color);
+                gradient.addColorStop(1, this.darkenColor(this.color));
+
+                ctx.fillStyle = gradient;
+                ctx.fill();
+
+                // 添加高光效果
+                ctx.beginPath();
+                ctx.arc(
+                    this.x - this.radius * 0.3,
+                    this.y - this.radius * 0.3,
+                    this.radius * 0.2,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+                ctx.fill();
+
+                // 边框
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            darkenColor(color) {
+                const num = parseInt(color.slice(1), 16);
+                const r = (num >> 16) * 0.7;
+                const g = ((num >> 8) & 0x00FF) * 0.7;
+                const b = (num & 0x0000FF) * 0.7;
+                return `rgb(${r}, ${g}, ${b})`;
+            }
+
+            update() {
+                if (!this.isDragging) {
+                    // 应用重力
+                    this.vy += this.gravity;
+
+                    // 应用速度
+                    this.x += this.vx;
+                    this.y += this.vy;
+
+                    // 应用摩擦力
+                    this.vx *= this.friction;
+                    this.vy *= this.friction;
+
+                    // 墙壁碰撞检测
+                    if (this.x + this.radius > canvas.width) {
+                        this.x = canvas.width - this.radius;
+                        this.vx *= -0.8;
+                    }
+                    if (this.x - this.radius < 0) {
+                        this.x = this.radius;
+                        this.vx *= -0.8;
+                    }
+                    if (this.y + this.radius > canvas.height) {
+                        this.y = canvas.height - this.radius;
+                        this.vy *= -0.8;
+                    }
+                    if (this.y - this.radius < 0) {
+                        this.y = this.radius;
+                        this.vy *= -0.8;
+                    }
+                }
+            }
+
+            isPointInside(x, y) {
+                const dx = x - this.x;
+                const dy = y - this.y;
+                return dx * dx + dy * dy < this.radius * this.radius;
+            }
+        }
+
+        // 生成随机颜色
+        function randomColor() {
+            const colors = [
+                '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A',
+                '#98D8C8', '#F7DC6F', '#BB8FCE', '#85C1E2'
+            ];
+            return colors[Math.floor(Math.random() * colors.length)];
+        }
+
+        // 创建4个随机大小的球
+        const balls = [];
+        for (let i = 0; i < 4; i++) {
+            const radius = Math.random() * 50 + 40; // 40-90px
+            const x = Math.random() * (canvas.width - radius * 2) + radius;
+            const y = Math.random() * (canvas.height - radius * 2) + radius;
+            balls.push(new Ball(x, y, radius, randomColor()));
+        }
+
+        // 球之间的碰撞检测
+        function checkCollisions() {
+            for (let i = 0; i < balls.length; i++) {
+                for (let j = i + 1; j < balls.length; j++) {
+                    const ball1 = balls[i];
+                    const ball2 = balls[j];
+
+                    const dx = ball2.x - ball1.x;
+                    const dy = ball2.y - ball1.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    const minDistance = ball1.radius + ball2.radius;
+
+                    if (distance < minDistance) {
+                        // 碰撞响应
+                        const angle = Math.atan2(dy, dx);
+                        const targetX = ball1.x + Math.cos(angle) * minDistance;
+                        const targetY = ball1.y + Math.sin(angle) * minDistance;
+
+                        const ax = (targetX - ball2.x) * 0.1;
+                        const ay = (targetY - ball2.y) * 0.1;
+
+                        if (!ball1.isDragging) {
+                            ball1.vx -= ax;
+                            ball1.vy -= ay;
+                        }
+                        if (!ball2.isDragging) {
+                            ball2.vx += ax;
+                            ball2.vy += ay;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 鼠标/触摸事件
+        let draggedBall = null;
+        let mouseX = 0;
+        let mouseY = 0;
+        let lastMouseX = 0;
+        let lastMouseY = 0;
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+            const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function onMouseDown(e) {
+            e.preventDefault();
+            const pos = getMousePos(e);
+            mouseX = pos.x;
+            mouseY = pos.y;
+            lastMouseX = mouseX;
+            lastMouseY = mouseY;
+
+            // 从后向前检查（后面的球在上层）
+            for (let i = balls.length - 1; i >= 0; i--) {
+                if (balls[i].isPointInside(mouseX, mouseY)) {
+                    draggedBall = balls[i];
+                    draggedBall.isDragging = true;
+                    // 将被拖拽的球移到数组末尾（最上层）
+                    balls.splice(i, 1);
+                    balls.push(draggedBall);
+                    break;
+                }
+            }
+        }
+
+        function onMouseMove(e) {
+            if (draggedBall) {
+                e.preventDefault();
+                const pos = getMousePos(e);
+                lastMouseX = mouseX;
+                lastMouseY = mouseY;
+                mouseX = pos.x;
+                mouseY = pos.y;
+
+                draggedBall.x = mouseX;
+                draggedBall.y = mouseY;
+            }
+        }
+
+        function onMouseUp(e) {
+            if (draggedBall) {
+                e.preventDefault();
+                // 根据拖拽速度设置球的初始速度
+                draggedBall.vx = (mouseX - lastMouseX) * 0.5;
+                draggedBall.vy = (mouseY - lastMouseY) * 0.5;
+                draggedBall.isDragging = false;
+                draggedBall = null;
+            }
+        }
+
+        // 添加事件监听器
+        canvas.addEventListener('mousedown', onMouseDown);
+        canvas.addEventListener('mousemove', onMouseMove);
+        canvas.addEventListener('mouseup', onMouseUp);
+        canvas.addEventListener('touchstart', onMouseDown);
+        canvas.addEventListener('touchmove', onMouseMove);
+        canvas.addEventListener('touchend', onMouseUp);
+
+        // 窗口大小改变时重新设置画布大小
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        // 动画循环
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            checkCollisions();
+
+            balls.forEach(ball => {
+                ball.update();
+                ball.draw();
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
